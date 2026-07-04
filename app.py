@@ -70,7 +70,12 @@ def fetch_all_data(ticker):
     try:
         stock = yf.Ticker(ticker)
         info  = stock.info
-        if not info or not (info.get("currentPrice") or info.get("regularMarketPrice")):
+        # Non-US stocks (e.g. BMW.DE) sometimes store price under different field names.
+        # We try all known variants before concluding there is no price data.
+        price_fields = ["currentPrice", "regularMarketPrice", "ask",
+                        "bid", "previousClose", "open", "dayLow"]
+        has_price = any(info.get(f) and float(info.get(f) or 0) > 0 for f in price_fields)
+        if not info or not has_price:
             return None
         return {
             "info":          info,
@@ -314,7 +319,7 @@ def score_peer(peer_ticker, discount_rate, terminal_growth, projection_years):
         if not data:
             return None
         info  = data["info"]
-        price = info.get("currentPrice") or info.get("regularMarketPrice")
+        price = next((info.get(f) for f in ["currentPrice","regularMarketPrice","ask","bid","previousClose","open","dayLow"] if info.get(f) and float(info.get(f) or 0) > 0), None)
         if not price or price <= 0:
             return None
 
@@ -477,7 +482,9 @@ def show_analysis(ticker):
     fcf     = get_fcf(data)
     nd      = get_net_debt(data)
     shares  = info.get("sharesOutstanding")
-    price   = info.get("currentPrice") or info.get("regularMarketPrice")
+    price   = next((info.get(f) for f in ["currentPrice","regularMarketPrice",
+                    "ask","bid","previousClose","open","dayLow"]
+                    if info.get(f) and float(info.get(f) or 0) > 0), None)
     name    = info.get("longName") or info.get("shortName") or ticker
 
     if not price:
